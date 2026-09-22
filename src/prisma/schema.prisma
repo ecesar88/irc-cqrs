@@ -1,0 +1,424 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated"
+}
+
+generator erd {
+  provider = "prisma-erd-generator"
+  output = "./erd.svg"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Customer {
+  id     Int     @id @default(autoincrement())
+  name   String
+  phone  String?
+  orders Order[]
+}
+
+model Order {
+  id                Int                @id @default(autoincrement())
+  dateTime          DateTime           @default(now())
+  address           String
+  totalPrice        Float
+  splitOrderPriceBy Int                @default(1)
+  items             OrderEntry[]
+  bill              OrderBill[]
+  observations      OrderObservation[]
+  createdAt         DateTime           @default(now())
+  Customer          Customer?          @relation(fields: [customerId], references: [id])
+  customerId        Int?
+  MenuEntry         MenuEntry[]
+}
+
+model OrderEntry {
+  id           Int                     @id @default(autoincrement())
+  quantity     Int
+  menuEntry    MenuEntry               @relation(fields: [menuEntryId], references: [id])
+  observations OrderEntryObservation[]
+  Order        Order?                  @relation(fields: [orderId], references: [id])
+  orderId      Int?
+  menuEntryId  Int
+}
+
+model OrderEntryObservation {
+  id           Int         @id @default(autoincrement())
+  content      String
+  OrderEntry   OrderEntry? @relation(fields: [orderEntryId], references: [id])
+  orderEntryId Int?
+}
+
+model OrderObservation {
+  id      Int    @id @default(autoincrement())
+  content String
+  Order   Order? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId Int?
+}
+
+model OrderBill {
+  id      Int    @id @default(autoincrement())
+  price   Float
+  Order   Order? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId Int?
+}
+
+model Menu {
+  id         Int                 @id @default(autoincrement())
+  items      MenuEntry[]
+  categories MenuEntryCategory[]
+}
+
+model MenuEntry {
+  id          Int                 @id @default(autoincrement())
+  name        String
+  description String?
+  variants    MenuEntryVariant[]
+  labels      MenuEntryLabel[]
+  categories  MenuEntryCategory[]
+  // images String?
+
+  Menu       Menu?        @relation(fields: [menuId], references: [id])
+  menuId     Int?
+  Order      Order?       @relation(fields: [orderId], references: [id])
+  orderId    Int?
+  OrderEntry OrderEntry[]
+}
+
+model MenuEntryVariant {
+  id          Int     @id @default(autoincrement())
+  price       Float?
+  name        String?
+  description String?
+
+  MenuEntry   MenuEntry? @relation(fields: [menuEntryId], references: [id])
+  menuEntryId Int?
+}
+
+model MenuEntryCategory {
+  id   Int     @id @default(autoincrement())
+  name String?
+
+  Menu   Menu? @relation(fields: [menuId], references: [id])
+  menuId Int?  @unique
+
+  MenuEntry   MenuEntry? @relation(fields: [menuEntryId], references: [id])
+  menuEntryId Int?
+}
+
+model MenuEntryLabel {
+  id    Int     @id @default(autoincrement())
+  name  String?
+  color String?
+
+  MenuEntry   MenuEntry? @relation(fields: [menuEntryId], references: [id])
+  menuEntryId Int?
+
+  @@map("MenuEntryLabel")
+}
+
+enum Role {
+  DEVELOPER // Is allowed everything, for development and testing only
+  SUPER_ADMIN // Owner of the system/company, should have access to everything, except developer work
+  MANAGER // Manager on a specific company in a network of companies, should not be able to read/write data to/from other companies on the same network
+  USER // A simple user
+}
+
+enum Origem {
+  NACIONAL
+  ESTRANGEIRA_IMPORTACAO_DIRETA
+  ESTRANGEIRA_ADQUIRIDA_NO_MERCADO_INTERNO
+}
+
+enum Document {
+  CPF
+  CNPJ
+}
+
+model User {
+  id        String    @id @default(uuid())
+  name      String
+  username  String    @unique
+  email     String    @unique
+  password  String
+  role      Role      @default(USER)
+  phone     String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  employee  Employee?
+}
+
+model Address {
+  id           String  @id @default(uuid())
+  name         String
+  street       String
+  number       String
+  neighborhood String
+  complement   String?
+  zipCode      String
+  city         String
+  state        String
+  country      String
+
+  Supplier  Supplier[]
+  Contact   Contact?   @relation(fields: [contactId], references: [id])
+  contactId String?
+}
+
+model Product {
+  id    String @unique @default(uuid())
+  name  String
+  brand String
+
+  // locatedAt    Storage[]
+
+  category   Category @relation(fields: [categoryId], references: [id])
+  categoryId String
+
+  subCategory   SubCategory      @relation(fields: [subCategoryId], references: [id])
+  subCategoryId String
+  variants      ProductVariant[]
+}
+
+model ProductVariant {
+  id   String @id @default(uuid())
+  name String
+
+  productNumber Int    @unique
+  sku           String @unique
+  slug          String @unique
+
+  description String?
+  imageUrl    String?
+
+  cost         Float
+  profitMargin Float
+  price        Float
+
+  // Se vai estar disponível para a venda online (app ou site)
+  online Boolean @default(false)
+  // Se o Produto está ativo para venda
+  active Boolean @default(true)
+
+  stockQuantity Int @default(0)
+  stockMin      Int @default(10)
+
+  weight Float?
+  height Float?
+  width  Float?
+  length Float?
+
+  ncm    String
+  cfop   String
+  Origem Origem  @default(NACIONAL)
+  cest   String?
+  icms   Float?
+  ipi    Float?
+
+  product   Product @relation(fields: [productId], references: [id])
+  productId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  userId    String
+
+  // ProductStock ProductStock[]
+  stock   Stock?  @relation(fields: [stockId], references: [id])
+  stockId String?
+
+  suppliers Supplier[]
+}
+
+// model ProductStock {
+//   id              String  @unique @default(uuid())
+//   price           Float
+//   barcode         String
+//   product         Product @relation(fields: [productId], references: [id])
+//   amountAvailable Int
+//   productId       String
+// }
+
+// model Storage {
+//   id        String   @id @default(uuid())
+//   Product   Product? @relation(fields: [productId], references: [id])
+//   productId String?
+// }
+
+model Contact {
+  id      String    @id @default(uuid())
+  email   Email[]
+  phone   Phone[]
+  address Address[]
+
+  Supplier      Supplier?
+  storeBranches StoreBranch[]
+  employees     Employee[]
+  customerCPFs  CustomerCPF[]
+  customerCNPJs CustomerCNPJ[]
+}
+
+model Phone {
+  id        String   @id @default(uuid())
+  name      String
+  value     String
+  Contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId String?
+}
+
+model Email {
+  id        String   @id @default(uuid())
+  name      String
+  value     String
+  Contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId String?
+}
+
+model Supplier {
+  id      String  @id @default(uuid())
+  cnpj    String  @unique
+  name    String
+  contact Contact @relation(fields: [contactId], references: [id])
+
+  addressId        String
+  Address          Address          @relation(fields: [addressId], references: [id])
+  contactId        String           @unique
+  productsVariants ProductVariant[]
+}
+
+model CustomerCNPJ {
+  id                    String @id @default(uuid())
+  cnpj                  String @unique
+  companyName           String
+  fantasyName           String
+  stateRegistration     String
+  municipalRegistration String
+
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CustomerCPF {
+  id   String @id @default(uuid())
+  cpf  String @unique
+  name String
+
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Car {
+  id           String @id @default(uuid())
+  make         String @unique
+  model        String @unique
+  year         Int
+  licensePlate String
+  color        String
+}
+
+model Employee {
+  id         String  @id @default(uuid())
+  name       String
+  surname    String
+  cpf        String  @unique
+  systemUser User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contact    Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  entryDate DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String? @unique
+  contactId String
+
+  jobPosition   JobPosition @relation(fields: [jobPositionId], references: [id])
+  jobPositionId String
+
+  storeBranch   StoreBranch? @relation(fields: [storeBranchId], references: [id])
+  storeBranchId String?
+}
+
+model JobPosition {
+  id          String     @id @default(uuid())
+  name        String
+  description String?
+  seniority   String?
+  baseWage    Float
+  bonus       Float?
+  department  String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  employees   Employee[]
+
+  @@unique([name, department])
+}
+
+model Store {
+  id        String        @id @default(uuid())
+  name      String
+  branches  StoreBranch[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model StoreBranch {
+  id          String     @id @default(uuid())
+  companyName String
+  fantasyName String
+  cnpj        String     @unique
+  isMatrix    Boolean    @default(false)
+  employees   Employee[]
+  // stock       Stock?
+  contact     Contact    @relation(fields: [contactId], references: [id])
+  store       Store?     @relation(fields: [storeId], references: [id])
+
+  contactId String
+  storeId   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Stock {
+  id               String           @id @default(uuid())
+  // storeBranch StoreBranch @relation(fields: [storeBranchId], references: [id])
+  productsVariants ProductVariant[]
+
+  storeBranchId String @unique
+}
+
+model Category {
+  id   String @id @default(uuid())
+  name String @unique
+
+  subCategories SubCategory[]
+  products      Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SubCategory {
+  id   String @id @default(uuid())
+  name String
+
+  category   Category  @relation(fields: [categoryId], references: [id])
+  categoryId String
+  products   Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([name, categoryId])
+}

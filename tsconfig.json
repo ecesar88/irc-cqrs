@@ -1,0 +1,44 @@
+{
+  "compilerOptions": {
+    "outDir": "dist",
+    // "composite": true,
+    "noImplicitThis": true,
+    "noImplicitAny": true,
+    "skipLibCheck": true,
+    "target": "ES6",
+    // "module": "es2022",
+    "moduleResolution": "node",
+    // "resolveJsonModule": true,
+    // "esModuleInterop": true,
+    // "isolatedModules": true,
+    "strict": true,
+    "strictNullChecks": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+
+		// Treat files as modules even if it doesn't use import/export
+		"moduleDetection": "force",
+
+		// Ignore module structure
+		"module": "Preserve",
+
+		// Allow JSON modules to be imported
+		"resolveJsonModule": true,
+
+		// Allow JS files to be imported from TS and vice versa
+		"allowJs": true,
+
+		// Use correct ESM import behavior
+		"esModuleInterop": true,
+
+		// Disallow features that require cross-file awareness
+		"isolatedModules": true,
+    "baseUrl": ".",
+    "paths": {
+      "src/*": ["src/*"],
+      "@PrismaClient": ["src/prisma/generated/"]
+    },
+  },
+  "include": ["src/**/*", "./", "src/prisma/generated/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

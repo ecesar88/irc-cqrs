@@ -1,0 +1,350 @@
+type AuthError implements Error {
+  message: String
+}
+
+type BaseError implements Error {
+  message: String
+}
+
+type BusinessError implements Error {
+  errors: [BusinessValidationError!]
+  isValid: Boolean
+  message: String
+}
+
+type BusinessValidationError {
+  failMessage: String
+  name: String
+}
+
+"""A customer on the application"""
+type Customer {
+  """The id on the database"""
+  id: Int
+
+  """The customer's name"""
+  name: String
+  phone: String
+}
+
+input CustomerCreateInput {
+  name: String!
+  phone: String!
+}
+
+input CustomerUpdateInput {
+  name: String
+  phone: String
+}
+
+enum DateFilterOperator {
+  after
+  before
+  eq
+}
+
+"""
+A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
+"""
+scalar DateTime
+
+interface Error {
+  message: String
+}
+
+enum FilterOperator {
+  eq
+  gt
+  lt
+}
+
+"""The fields that can be filtered on for this type"""
+type FilterableFields {
+  id: [StringFilterOperator!]
+  name: [StringFilterOperator!]
+  phone: [StringFilterOperator!]
+}
+
+"""API HealthCheck"""
+type HealthCheck {
+  status: String
+}
+
+type InputValidationError implements Error {
+  errors: [InputValidationErrorDetail!]
+  isValid: Boolean
+  message: String
+}
+
+type InputValidationErrorDetail {
+  code: String
+  format: String
+  message: String
+  origin: String
+  path: String
+  pattern: String
+}
+
+"""An entry on the menu"""
+type MenuEntry {
+  description: String
+  id: Int
+  labels: [MenuEntryLabel!]
+  name: String
+  variants: [MenuEntryVariant!]
+}
+
+"""
+The category of a specific MenuEntry. This can be used to sort products by type, such as drinks, meats, grains, etc
+"""
+type MenuEntryCategory {
+  id: Int
+  name: String
+}
+
+input MenuEntryCategoryInput {
+  name: String!
+}
+
+"""Input to create a new MenuEntry"""
+input MenuEntryInput {
+  categories: [MenuEntryCategoryInput!]
+  description: String
+  labels: [MenuEntryLabelInput!]
+  name: String!
+  variants: [MenuEntryVariantInput!]
+}
+
+"""
+A label on the MenuEntryObject type. This can be used to categorize MenuEntries with different labels.
+"""
+type MenuEntryLabel {
+  color: String
+  id: Int
+  name: String
+}
+
+input MenuEntryLabelInput {
+  color: String!
+  name: String!
+}
+
+"""
+A variant on the MenuEntry, this can be a different sized or flavored product
+"""
+type MenuEntryVariant {
+  description: String
+  id: Int
+  name: String
+  price: Float
+}
+
+input MenuEntryVariantInput {
+  description: String!
+  name: String!
+  price: Float!
+}
+
+"""Mutation types"""
+type Mutation {
+  createCustomer(input: CustomerCreateInput!): MutationCreateCustomerResult
+  createMenuEntry(data: MenuEntryInput!): MenuEntry
+  createOrUpdateMenuEntryLabel(data: MenuEntryLabelInput!, id: Int): MutationCreateOrUpdateMenuEntryLabelResult
+  createOrder(data: OrderInput!): Order
+  deleteCustomer(id: Int!): MutationDeleteCustomerResult
+  deleteMenuEntry(id: Int!): MutationDeleteMenuEntryResult
+  deleteMenuEntryLabel(id: Int!): MutationDeleteMenuEntryLabelResult
+  updateCustomer(id: Int!, input: CustomerCreateInput!): MutationUpdateCustomerResult
+  updateMenuEntry(data: MenuEntryInput!, id: Int!): MutationUpdateMenuEntryResult
+}
+
+union MutationCreateCustomerResult = AuthError | BusinessError | InputValidationError | MutationCreateCustomerSuccess
+
+type MutationCreateCustomerSuccess {
+  data: Customer!
+}
+
+union MutationCreateOrUpdateMenuEntryLabelResult = MutationCreateOrUpdateMenuEntryLabelSuccess | RecordNotFoundError
+
+type MutationCreateOrUpdateMenuEntryLabelSuccess {
+  data: MenuEntryLabel!
+}
+
+union MutationDeleteCustomerResult = AuthError | MutationDeleteCustomerSuccess | RecordNotFoundError
+
+type MutationDeleteCustomerSuccess {
+  data: Customer!
+}
+
+union MutationDeleteMenuEntryLabelResult = MutationDeleteMenuEntryLabelSuccess | RecordNotFoundError
+
+type MutationDeleteMenuEntryLabelSuccess {
+  data: MenuEntryLabel!
+}
+
+union MutationDeleteMenuEntryResult = MutationDeleteMenuEntrySuccess | RecordNotFoundError
+
+type MutationDeleteMenuEntrySuccess {
+  data: MenuEntry!
+}
+
+union MutationUpdateCustomerResult = AuthError | BusinessError | InputValidationError | MutationUpdateCustomerSuccess | RecordNotFoundError
+
+type MutationUpdateCustomerSuccess {
+  data: Customer!
+}
+
+union MutationUpdateMenuEntryResult = MutationUpdateMenuEntrySuccess | RecordNotFoundError
+
+type MutationUpdateMenuEntrySuccess {
+  data: MenuEntry!
+}
+
+enum NumberFilterOperator {
+  eq
+  gt
+  gte
+  lt
+  lte
+}
+
+"""An Order containing one or more MenuEntries"""
+type Order {
+  address: String
+  bill: [OrderBill!]
+  dateTime: DateTime
+  id: Int
+  items: [OrderEntry!]
+  observations: [OrderObservation!]
+  splitOrderPriceBy: Float
+  totalPrice: Float
+}
+
+"""
+The order bill which contains the price for each bill if the order price was split, or a single total price if it was not.
+"""
+type OrderBill {
+  id: Int
+  price: Float
+}
+
+input OrderBillInput {
+  price: Float!
+}
+
+"""
+The order entry. Example: "Pizza 4 cheese"
+"""
+type OrderEntry {
+  id: Int
+  menuEntry: MenuEntry
+  quantity: Int
+}
+
+"""
+The order entry observation. Example: "No pepper on pizza"
+"""
+type OrderEntryObservation {
+  content: String
+  id: Int
+}
+
+"""Input to create a new Order"""
+input OrderInput {
+  address: String!
+  bill: [OrderBillInput!]!
+  observations: [OrderObservationInput!]
+  splitOrderPriceBy: Int! = 1
+  totalPrice: Float! = 0
+}
+
+"""
+The order observation. Example: "Payment will be in 24x.", "No onions, pleasee", etc
+"""
+type OrderObservation {
+  content: String
+  id: Int
+}
+
+input OrderObservationInput {
+  content: String!
+}
+
+"""A paginated list of all the customers in the system"""
+type PaginatedCustomers {
+  """List of customers"""
+  data: [Customer!]
+
+  """Pagination metadata"""
+  metadata: PaginationMetadata
+}
+
+"""A paginated list of all the orders in the system"""
+type PaginatedOrders {
+  """List of orders"""
+  data: [Order!]
+
+  """Pagination metadata"""
+  metadata: PaginationMetadata
+}
+
+"""Pagination Metadata"""
+type PaginationMetadata {
+  """Current page number"""
+  currentPage: Int
+
+  """Total number of pages"""
+  totalPages: Int
+
+  """Total number of records"""
+  totalRecords: Int
+}
+
+"""Query types"""
+type Query {
+  getAllCustomers(page: Int! = 1, pageSize: Int = 10, search: String): QueryGetAllCustomersResult
+  getAllMenuEntries(page: Int! = 1): [MenuEntry!]
+  getAllMenuEntryLabels(page: Int! = 1): [MenuEntryLabel!]
+  getAllOrders(page: Int! = 1, pageSize: Int = 10, search: String): PaginatedOrders
+  getCustomerById(id: Int!): QueryGetCustomerByIdResult
+  getCustomerFilters: QueryGetCustomerFiltersResult
+  getMenuEntryById(id: Int!): QueryGetMenuEntryByIdResult
+  getOrderById(id: Int!): Order
+  healthCheck: HealthCheck
+  searchMenuEntryLabels(searchTerm: String!): [MenuEntryLabel!]
+}
+
+union QueryGetAllCustomersResult = AuthError | QueryGetAllCustomersSuccess
+
+type QueryGetAllCustomersSuccess {
+  data: PaginatedCustomers!
+}
+
+union QueryGetCustomerByIdResult = AuthError | QueryGetCustomerByIdSuccess | RecordNotFoundError
+
+type QueryGetCustomerByIdSuccess {
+  data: Customer!
+}
+
+union QueryGetCustomerFiltersResult = AuthError | QueryGetCustomerFiltersSuccess
+
+type QueryGetCustomerFiltersSuccess {
+  data: FilterableFields!
+}
+
+union QueryGetMenuEntryByIdResult = QueryGetMenuEntryByIdSuccess | RecordNotFoundError
+
+type QueryGetMenuEntryByIdSuccess {
+  data: MenuEntry!
+}
+
+type RecordNotFoundError implements Error {
+  message: String
+}
+
+enum StringFilterOperator {
+  contains
+  endsWith
+  eq
+  startsWith
+}
