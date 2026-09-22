@@ -39,8 +39,7 @@ The write path (Month 1) exists. The read path, the projector and the subscripti
 - the `auth` and `healthcheck` modules
 - the Prisma models `User`, `Channel`, `ChannelMember` and `Message`
 - Postgres and Valkey in Docker
-
-No Prisma migration exists yet. Create the first one with `make migrate-dev name=init`.
+- the first Prisma migration in `src/prisma/migrations/`
 
 ### Code layout (in `server/src/`)
 
@@ -120,7 +119,8 @@ Run these commands from `server/`:
 
 ```bash
 make up                         # start Postgres and Valkey, then wait for the healthchecks
-make migrate-dev name=<name>    # create and apply a Prisma migration (no migration exists yet, so name the first one "init")
+make migrate-dev name=<name>    # create and apply a Prisma migration (this does not generate the client)
+pnpm prisma generate            # write the Prisma client to src/prisma/generated/ and the ERD to src/prisma/erd.svg
 make seed                       # add dev@example.com/devpassword, 20 users (password "password"), #general and #random
 pnpm dev                        # serve http://127.0.0.1:3001/graphql and write src/server/graphql/schema.graphql
 pnpm test                       # run Vitest in watch mode
@@ -174,6 +174,16 @@ The Vitest global setup loads `.env.test`. Then it runs `prisma migrate deploy` 
 - **Imports:** The path aliases are `src/*` and `@PrismaClient`.
   - `@PrismaClient` points to the generated client in `src/prisma/generated/`. The generator is `prisma-client-js`.
   - Import Prisma types from `@PrismaClient`. Do not import them from the generated internal files.
+- **Prisma client:** `pnpm prisma generate` writes the client to `src/prisma/generated/`. Git ignores this folder.
+  - In Prisma 7, `prisma migrate dev` does not generate the client.
+  - Run `pnpm prisma generate` after each change to `schema.prisma` and after a fresh clone.
+  - If the client does not exist, Vitest fails with `Cannot find package '@PrismaClient'`.
+- **ERD:** `pnpm prisma generate` also runs `prisma-erd-generator`. This generator writes `src/prisma/erd.svg` with mermaid-cli and the puppeteer `chrome-headless-shell`.
+  - The puppeteer `postinstall` script downloads the browser to `~/.cache/puppeteer`. pnpm 10 does not run this script, because `package.json` does not approve it.
+  - An ERD failure does not stop the client generation. But the command exits with an error.
+  - If the ERD step fails with `Could not find Chrome (ver. <version>)`, run `pnpm dlx puppeteer browsers install chrome-headless-shell@<version>`.
+  - Ignore the message `Unable to find chromium path for you MacOS arm64 machine`. It does not cause the failure.
+  - To skip the ERD, run `DISABLE_ERD=true pnpm prisma generate`.
 - **Legacy reference:** `reference/kitchen-manager/` contains modules from Kitchen Manager. The repo keeps them only as pattern examples.
   - tsc, ESLint and Vitest exclude this folder. Its imports do not resolve.
   - Do not import from this folder.
