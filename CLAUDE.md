@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 This repo is a CQRS IRC clone. It is an IDP learning project. Read these docs first:
 
 - [docs/architecture.md](docs/architecture.md): the target design. It contains the operation matrix, the event envelope, the Valkey key layout and the write model.
-- [docs/roadmap.md](docs/roadmap.md): the monthly milestones and their status.
+- [docs/roadmap.md](docs/roadmap.md): the monthly milestones, their status, and the planned improvements (I1 to I10). Before you start a milestone, do the improvements that must come before it.
 - [docs/decisions/](docs/decisions/): the stack decisions. These ADRs have priority over older text.
 
 [docs/examples/cqrs-sketches.md](docs/examples/cqrs-sketches.md) is older text. It uses raw `pg`, `ioredis` and a bare HTTP server. The ADRs replace those choices.

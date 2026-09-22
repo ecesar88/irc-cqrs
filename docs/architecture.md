@@ -161,11 +161,11 @@ After the Postgres write succeeds, the command handler publishes an event throug
 
 `occurredAt` is the time of the publication. The read side can use it to measure the data freshness (see the success criteria).
 
-The handler publishes the event after the commit, not inside the transaction. If the publication fails after the commit, the event is lost. An outbox table (the handler writes the event in the same transaction, and a relay publishes it) would fix this. The Month 1 code does not have an outbox.
+The handler publishes the event after the commit, not inside the transaction. If the publication fails after the commit, the event is lost. An outbox table (the handler writes the event in the same transaction, and a relay publishes it) would fix this. The Month 1 code does not have an outbox. See improvement I1 in the [roadmap](roadmap.md#improvements).
 
 The projector selects its handler from the event `type`. It logs and ignores the types that it does not handle.
 
-Plain pub/sub does not store messages. If the projector is down when a command handler publishes an event, the projector never receives that event. In that case, you would have to rebuild the read model from Postgres. Valkey Streams (consumer groups with acknowledgements) would fix this, if it becomes a real problem.
+Plain pub/sub does not store messages. If the projector is down when a command handler publishes an event, the projector never receives that event. In that case, you would have to rebuild the read model from Postgres. Valkey Streams (consumer groups with acknowledgements) would fix this, if it becomes a real problem. See improvements I1 and I3 in the [roadmap](roadmap.md#improvements).
 
 ## Valkey key layout
 

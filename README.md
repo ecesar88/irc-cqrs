@@ -36,7 +36,7 @@ pnpm dev     # serve http://127.0.0.1:3001/graphql
 ## Docs
 
 - [Architecture](docs/architecture.md): the CQRS design, the event flow, the Valkey key layout and the write model
-- [Roadmap](docs/roadmap.md): the monthly milestones, their demos and their status
+- [Roadmap](docs/roadmap.md): the monthly milestones, their demos, their status and the planned improvements
 - [Decisions](docs/decisions/): the reasons for Express + Pothos, Prisma, Valkey and independent projects
 - [Client plan](docs/client/cli-plan.md): the blueprint for the React Ink client
 - [CQRS sketches](docs/examples/cqrs-sketches.md): early code sketches of the buses, handlers and projector
