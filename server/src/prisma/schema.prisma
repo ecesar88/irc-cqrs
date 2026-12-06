@@ -1,0 +1,74 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+//
+// Write model (system of record) for the CQRS design. Only command handlers write to it.
+// Queries read from the Valkey projections instead (see docs/architecture.md).
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated"
+}
+
+generator erd {
+  provider = "prisma-erd-generator"
+  output = "./erd.svg"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  DEVELOPER // Can do everything. For development and testing only
+  ADMIN // Server operator
+  USER // A normal user
+}
+
+model User {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  email     String   @unique
+  password  String
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedChannels Channel[]
+  memberships   ChannelMember[]
+  messages      Message[]
+}
+
+model Channel {
+  id        String   @id @default(uuid())
+  name      String   @unique // IRC-style name, e.g. "#general"
+  topic     String?
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members  ChannelMember[]
+  messages Message[]
+}
+
+model ChannelMember {
+  userId    String
+  channelId String
+  joinedAt  DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([userId, channelId])
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  content   String
+  channelId String
+  authorId  String
+  createdAt DateTime @default(now())
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id])
+
+  @@index([channelId, createdAt])
+}

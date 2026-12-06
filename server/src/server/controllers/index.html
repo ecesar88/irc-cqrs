@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Server Routes — GraphQL</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f8f9fa;
+      margin: 0;
+      padding: 40px;
+      color: #333;
+    }
+
+    h1 {
+      text-align: center;
+      color: #444;
+      margin-bottom: 20px;
+    }
+
+    .table-container {
+      max-width: 650px;
+      margin: auto;
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 12px 15px;
+      text-align: left;
+    }
+
+    th {
+      background: #007bff;
+      color: white;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    tr:nth-child(even) {
+      background: #f2f2f2;
+    }
+
+    tr:hover {
+      background: #e0e0e0;
+    }
+
+    a {
+      color: #007bff;
+      text-decoration: none;
+      font-weight: bold;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>GraphQL Server Routes</h1>
+
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Route</th>
+          <th>Method</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><a href="/graphql">/graphql</a></td>
+          <td>GET, POST</td>
+          <td>The GraphQL API. A GET request from a browser opens GraphiQL.</td>
+        </tr>
+        <tr>
+          <td><a href="/info/docs">/info/docs</a></td>
+          <td>GET</td>
+          <td>SpectaQL API docs (run <code>pnpm gen-docs</code> first)</td>
+        </tr>
+        <tr>
+          <td><a href="/info/docs/voyager">/info/docs/voyager</a></td>
+          <td>GET</td>
+          <td>GraphQL Voyager schema explorer</td>
+        </tr>
+        <tr>
+          <td><a href="/info/healthcheck">/info/healthcheck</a></td>
+          <td>GET</td>
+          <td>REST healthcheck endpoint</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

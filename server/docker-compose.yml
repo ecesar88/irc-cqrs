@@ -1,0 +1,42 @@
+name: irc-cqrs-server
+
+services:
+  # Write model (system of record)
+  postgres:
+    image: postgres:18
+    container_name: irc_cqrs_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: irc_cqrs
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      # Creates the test database. Runs only when the volume is empty
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d irc_cqrs"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Read model + event broker (pub/sub)
+  valkey:
+    image: valkey/valkey:8
+    container_name: irc_cqrs_valkey
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
+  valkey_data:
