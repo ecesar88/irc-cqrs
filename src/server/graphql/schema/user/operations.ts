@@ -1,103 +1,48 @@
-import { InputValidationError } from '@pothos/plugin-validation'
-import z from 'zod'
-import { authenticateResolver } from '../../../../utils/authenticateResolver'
+import { commandBus } from 'src/server/cqrs/_shared/bus/commandBus'
+import { queryBus } from 'src/server/cqrs/_shared/bus/queryBus'
+import {
+  ConnectUserCommand,
+  type ConnectUserError
+} from 'src/server/cqrs/user/commands/connectUser'
+import { UsernameTaken, UserNotFound } from 'src/server/cqrs/user/errors'
+import { type GetUserError, GetUserQuery } from 'src/server/cqrs/user/queries/getUser'
+import type { UserView } from 'src/server/cqrs/user/readModel'
 import { builder } from '../../builder'
-import { BusinessError, RecordNotFoundError } from '../_errors/errors'
-import { create, getAll, getOne, isUsernameAvailable, remove, update } from './resolvers'
-import { CreateUserValidationSchema, UpdateUserValidationSchema, UserArgsSchema } from './schemas'
-import { User, UserArgsInput, UserCreateInput, UserResponse, UserUpdateInput } from './types'
+import { resolveResult } from '../../utils/resolveResult'
+import { InputValidationError } from '../_errors/errors'
+import { UsernameArgsSchema } from './schemas'
+import { User } from './types'
 
-builder.mutationField('createUser', (t) =>
-  t.field({
-    description: 'Creates a new user',
-    type: User,
-    errors: {
-      types: [InputValidationError, BusinessError]
-    },
-    args: {
-      input: t.arg({
-        type: UserCreateInput,
-        required: true,
-      }).validate(CreateUserValidationSchema)
-    },
-    resolve: create
-  })
-)
+/*
+ * Resolvers only translate: GraphQL args → Command/Query → bus → resolveResult. No business rules
+ * and no database access here.
+ *
+ * Keep `errors.types` in sync with the handler's error union by hand: a DomainError missing from
+ * it reaches the client as a generic error instead of a union member.
+ */
 
-builder.queryField('getUsers', (t) =>
-  t.field({
-    description: 'List all users',
-    type: UserResponse,
-    args: {
-      input: t.arg({
-        type: UserArgsInput,
-        required: false,
-        description: 'Arguments for filtering, searching and pagination',
-      }).validate(UserArgsSchema)
-    },
-    //resolve: authenticateResolver(getAll, [Role.USER])
-    resolve: getAll
+builder.mutationField('connectUser', (t) =>
+  t.boolean({
+    description:
+      'Registers a nick. Returns true once the user is stored; read the user with getUser.',
+    errors: { types: [UsernameTaken, InputValidationError] },
+    args: { username: t.arg.string() },
+    validate: UsernameArgsSchema,
+    resolve: (_parent, args) =>
+      resolveResult(
+        commandBus.dispatch<ConnectUserError>(new ConnectUserCommand(args.username)).map(() => true)
+      )
   })
 )
 
 builder.queryField('getUser', (t) =>
   t.field({
     type: User,
-    description: 'Get a user by id',
-    errors: {
-      types: [RecordNotFoundError]
-    },
-    args: {
-      id: t.arg.string({
-        required: true
-      }).validate(z.uuid())
-    },
-    resolve: authenticateResolver(getOne)
-  })
-)
-
-builder.mutationField('updateUser', (t) =>
-  t.field({
-    type: User,
-    description: 'Update a specific user by id.',
-    errors: {
-      types: [RecordNotFoundError, InputValidationError]
-    },
-    args: {
-      input: t.arg({
-        type: UserUpdateInput,
-        required: true,
-      }).validate(UpdateUserValidationSchema)
-    },
-    resolve: authenticateResolver(update)
-  })
-)
-
-builder.mutationField('deleteUser', (t) =>
-  t.field({
-    type: User,
-    description: 'Delete a user',
-    errors: {
-      types: [RecordNotFoundError]
-    },
-    args: {
-      id: t.arg.string({
-        required: true,
-      }).validate(z.uuid())
-    },
-    resolve: authenticateResolver(remove)
-  })
-)
-
-builder.queryField('isUsernameAvailable', (t) =>
-  t.field({
-    type: 'Boolean',
-    description: 'Check if the username is available.',
-    args: {
-      username: t.arg.string({
-        required: true,
-      }).validate(z.string().min(3).max(30))
-    },
-    resolve: isUsernameAvailable
+    description: 'Looks a user up by nick, from the Valkey read model only.',
+    errors: { types: [UserNotFound, InputValidationError] },
+    args: { username: t.arg.string() },
+    validate: UsernameArgsSchema,
+    resolve: (_parent, args) =>
+      resolveResult(queryBus.execute<UserView, GetUserError>(new GetUserQuery(args.username)))
   })
 )

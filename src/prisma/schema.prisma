@@ -140,17 +140,13 @@ enum Document {
   CNPJ
 }
 
+/// An IRC user. The username (nick) is the user's identity in the chat, so it's
+/// unique: the UNIQUE constraint is what enforces "username not taken" (see
+/// cqrs/user/commands/connectUser.ts).
 model User {
-  id        String    @id @default(uuid())
-  name      String
-  username  String    @unique
-  email     String    @unique
-  password  String
-  role      Role      @default(USER)
-  phone     String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  employee  Employee?
+  id        String   @id @default(uuid())
+  username  String   @unique
+  createdAt DateTime @default(now())
 }
 
 model Address {
@@ -331,7 +327,6 @@ model Employee {
   name       String
   surname    String
   cpf        String  @unique
-  systemUser User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
   contact    Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
 
   entryDate DateTime
@@ -339,7 +334,6 @@ model Employee {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  userId    String? @unique
   contactId String
 
   jobPosition   JobPosition @relation(fields: [jobPositionId], references: [id])

@@ -57,8 +57,8 @@ import './schema/order/types'
 // import './schema/subCategory/operations'
 // import './schema/subCategory/types'
 
-// import './schema/user/operations'
-// import './schema/user/types'
+import './schema/user/operations'
+import './schema/user/types'
 
 import './schema/healthcheck/types'
 

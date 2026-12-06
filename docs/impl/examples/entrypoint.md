@@ -126,6 +126,264 @@
 
 <https://share.google/aimode/Wt5hqFhWIUpVLNCzc>
 
+## Project structure
+
+The Write Model, Read Model and Async Storage & IPC layer live together under `src/server/cqrs/`. The other folders in `src/server/` (`graphql`, `controllers`, `routes`, `middleware`, `interceptors`, `plugins`, `policies`, `services`) belong to the transport layer and should not hold CQRS logic.
+
+`cqrs/` is grouped by feature, matching the feature folders in `graphql/schema/`. Code shared by all features goes in `cqrs/_shared/`.
+
+```ASCII
+src/server/
+├── controllers/ graphql/ interceptors/ middleware/   ← transport layer (existing)
+├── plugins/ policies/ routes/ services/
+└── cqrs/
+    ├── _shared/                     cross-cutting plumbing, no feature logic
+    │   ├── bus/
+    │   │   ├── commandBus.ts        CommandBus + Command/CommandHandler interfaces
+    │   │   └── queryBus.ts          QueryBus + Query/QueryHandler interfaces
+    │   ├── events/
+    │   │   ├── domainEvent.ts       DomainEvent<TType, TData> envelope (eventId, type, data)
+    │   │   └── eventPublisher.ts    publishes to `channel:*:events` on Valkey
+    │   ├── projection/
+    │   │   └── projectorRunner.ts   one psubscribe, routes each event to the matching feature projection
+    │   ├── valkey.ts                separate pub, sub and write clients
+    │   ├── errors.ts                DomainError, InfraError (+ UniqueViolation, RecordNotFound)
+    │   └── result.ts                fromPrisma / fromValkey / fromNullable (neverthrow adapters)
+    │
+    ├── user/
+    │   ├── commands/
+    │   │   └── connectUser.ts       ConnectUserCommand + handler
+    │   ├── events.ts                UserConnectedEvent
+    │   └── index.ts                 registers handlers on the buses
+    │
+    ├── channel/
+    │   ├── commands/
+    │   │   ├── joinChannel.ts
+    │   │   └── leaveChannel.ts      also used by the connection-drop cleanup
+    │   ├── queries/
+    │   │   └── getRoster.ts         reads `channel:*:roster` set
+    │   ├── events.ts                UserJoinedEvent, UserLeftEvent
+    │   ├── projection.ts            SADD / SREM on the roster set
+    │   └── index.ts
+    │
+    └── message/
+        ├── commands/
+        │   └── sendMessage.ts       validation + Postgres insert + publishes MessageSentEvent
+        ├── queries/
+        │   └── getChatHistory.ts    LRANGE on `channel:*:history`
+        ├── events.ts                MessageSentEvent
+        ├── projection.ts            LPUSH + LTRIM 0 49
+        └── index.ts
+```
+
+- **Resolvers** (`graphql/schema/<feature>/resolvers.ts`) only build a Command or Query and send it to the matching bus.
+- **Registration:** each feature's `index.ts` registers its own handlers on the buses. `bootstrap.ts` only imports the feature modules, so there's no central handler list.
+- **Projections:** each feature's `projection.ts` exports a map from event type to projection handler. `projectorRunner.ts` subscribes once and merges the maps to route events. Adding a feature never means editing a central `switch`, which replaces the single `ChannelProjector` from the [Asynchronous Projector](#asynchronous-projector) example.
+- **Postgres** keeps going through the existing Prisma setup (`src/config/prisma.ts`, `services/prismaService.ts`).
+- **Valkey connections:** subscribing and writing need separate connections, because a connection in subscriber mode can't run commands like `LPUSH`.
+- **Presence** is part of `channel/`: the roster is the channel's member list, and cleanup after a connection drops is just a `LeaveChannel` command. If presence later needs its own rules, such as heartbeats or away status, it can move into a separate `presence/` folder.
+- **Why one `cqrs/` folder** instead of separate `core/` and `infrastructure/` folders: the projector and the pub/sub bridge link the write side to the read side, so they change together with both.
+
+### Import rule
+
+Nothing in `cqrs/**` may import from `graphql/`, `routes/`, `controllers/` or `middleware/`. Dependencies only point from the transport layer into `cqrs/`. Errors, types and validation that handlers need belong in `cqrs/` (or a transport-free shared folder), not in `graphql/schema/_errors`. This can be enforced with ESLint's `import/no-restricted-paths`.
+
+## Where business logic lives
+
+Business rules (e.g. "username must be unique", "user is eligible for a discount", "user must be in the channel to post") go in the **command handler**, never in the command object or the GraphQL resolver.
+
+- **Command:** plain data describing what the user wants to do. No logic, no dependencies.
+- **Resolver:** translates a GraphQL request into a command and dispatches it. Rules placed here would be skipped by any other caller (CLI, tests, workers).
+- **Handler:** loads the current state, checks the rules, writes to the DB and publishes the event.
+
+> **Error handling convention:** handlers in `cqrs/` return neverthrow `ResultAsync<void, SpecificErrorUnion>` and are unwrapped only at the boundary (resolvers, projector runner). The full rules, the concepts behind them and a side-by-side lifecycle comparison with exceptions are in [Error handling with neverthrow](../error-handling-with-neverthrow.md). The examples below show both styles.
+
+### Three kinds of validation
+
+| Kind | Example | Where | Why |
+| --- | --- | --- | --- |
+| **Input shape** | username is 3–16 chars, matches `[a-z0-9_]`, field is required | GraphQL input types + `InputValidationPlugin` | Only depends on the request, so it can reject early without touching the DB |
+| **Business rule** | username not taken, user eligible for discount, user is a channel member before posting | Command handler (optionally through a policy function) | Needs current state and must apply no matter where the command came from |
+| **Data integrity** | `UNIQUE(username)` | Postgres constraint | The final guarantee against races |
+
+### Request lifecycle: `connectUser(username: "alice")`
+
+```ASCII
+React-Ink client
+  │  mutation connectUser(username: "alice")
+  ▼
+GraphQL layer  (src/server/graphql/...)
+  ├─ 1. Schema/type check            → wrong type / missing field     → GraphQL error
+  ├─ 2. InputValidationPlugin        → "username too short"           → validation error
+  └─ 3. Resolver: new ConnectUserCommand("alice") → commandBus.dispatch(cmd)
+  ▼
+CommandBus  (cqrs/_shared/bus)
+  └─ 4. Looks up handler by cmd.type
+  ▼
+ConnectUserHandler  (cqrs/user/commands/connectUser.ts)
+  ├─ 5. Load state from the WRITE DB (Postgres), not the Valkey cache
+  ├─ 6. Check invariants: "username already taken?" → UsernameTaken
+  ├─ 7. Write: INSERT INTO users ...   (UNIQUE violation → map to same UsernameTaken)
+  └─ 8. Publish UserConnectedEvent    → Valkey `...:events`
+  ▼
+Resolver returns true  ───────────────────────────────►  client
+                                    (async, separately)
+Projector picks up UserConnectedEvent → updates read model in Valkey
+```
+
+A failure at any step stops the request there. How the failure reaches the client depends on the style:
+
+- **Exceptions:** the handler throws, and the error goes back up through `dispatch` and the resolver. Pothos's ErrorsPlugin (for error classes listed in the field's `errors.types`) or the existing `plugins/errorHandlers` turn it into a GraphQL error. The resolver needs no try/catch.
+- **neverthrow (project convention):** the handler returns `Err(UsernameTaken)`. The bus passes the `ResultAsync` through untouched, and the resolver unwraps it once with `resolveResult`, which rethrows the error so ErrorsPlugin can return it as a GraphQL union member.
+
+### Example: `connectUser` with exceptions (for comparison)
+
+```typescript
+// cqrs/user/commands/connectUser.ts
+import { Prisma } from '@PrismaClient'
+import { prisma } from '../../../services/prismaService'
+import type { Command, CommandHandler } from '../../_shared/bus/commandBus'
+import { BusinessError } from '../../_shared/errors'
+import { eventPublisher } from '../../_shared/events/eventPublisher'
+import { userConnected } from '../events'
+
+// The command: plain data, no logic
+export class ConnectUserCommand implements Command {
+  readonly type = 'ConnectUserCommand'
+  constructor(public readonly username: string) {}
+}
+
+// The handler: where the business rules live
+export class ConnectUserHandler implements CommandHandler<ConnectUserCommand> {
+  async execute(cmd: ConnectUserCommand): Promise<void> {
+    // Business rule, checked against the write DB (never the Valkey read cache)
+    const existing = await prisma.user.findUnique({ where: { username: cmd.username } })
+    if (existing) throw new BusinessError('Username already taken')
+
+    let user
+    try {
+      user = await prisma.user.create({ data: { username: cmd.username } })
+    } catch (error) {
+      // Another request inserted the same username between the check and the insert
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new BusinessError('Username already taken')
+      }
+      throw error
+    }
+
+    await eventPublisher.publish(userConnected({ userId: user.id, username: user.username }))
+  }
+}
+```
+
+```typescript
+// cqrs/user/index.ts
+import { commandBus } from '../_shared/bus/commandBus'
+import { ConnectUserHandler } from './commands/connectUser'
+
+commandBus.register('ConnectUserCommand', new ConnectUserHandler())
+```
+
+```typescript
+// graphql/schema/user/resolvers.ts: no business logic, only translation
+builder.mutationField('connectUser', (t) =>
+  t.boolean({
+    args: { username: t.arg.string({ required: true }) }, // input shape rules live on the arg/input type
+    resolve: async (_, args) => {
+      await commandBus.dispatch(new ConnectUserCommand(args.username))
+      return true
+    },
+  }),
+)
+```
+
+### Example: `connectUser` with neverthrow (project convention)
+
+The same feature following the [neverthrow rules](../error-handling-with-neverthrow.md#12-rules-checklist). `fromPrisma`, `UniqueViolation` and `InfraError` come from `cqrs/_shared/` (see [§5 of the guide](../error-handling-with-neverthrow.md#5-implementation-guide-for-this-project)).
+
+```typescript
+// cqrs/user/commands/connectUser.ts
+import type { ResultAsync } from 'neverthrow'
+import { prisma } from '../../../services/prismaService'
+import type { Command, CommandHandler } from '../../_shared/bus/commandBus'
+import { InfraError, UniqueViolation } from '../../_shared/errors'
+import { eventPublisher } from '../../_shared/events/eventPublisher'
+import { fromPrisma } from '../../_shared/result'
+import { UsernameTaken } from '../errors'
+import { userConnected } from '../events'
+
+// Every way this command can fail, visible in the type
+export type ConnectUserError = UsernameTaken | InfraError
+
+export class ConnectUserCommand implements Command {
+  readonly type = 'ConnectUserCommand'
+  constructor(public readonly username: string) {}
+}
+
+export class ConnectUserHandler implements CommandHandler<ConnectUserCommand, ConnectUserError> {
+  execute(cmd: ConnectUserCommand): ResultAsync<void, ConnectUserError> {
+    // No separate "does it exist?" query: the UNIQUE constraint IS the check,
+    // and mapErr promotes the violation into a domain error. No race, one round trip.
+    return fromPrisma(prisma.user.create({ data: { username: cmd.username } }))
+      .mapErr((e) => (e instanceof UniqueViolation ? new UsernameTaken(cmd.username) : e))
+      .andThen((user) =>
+        eventPublisher.publish(userConnected({ userId: user.id, username: user.username }))
+      )
+  }
+}
+```
+
+```typescript
+// cqrs/user/index.ts: same as before
+commandBus.register('ConnectUserCommand', new ConnectUserHandler())
+```
+
+```typescript
+// graphql/schema/user/operations.ts: unwrap once, at the boundary
+builder.mutationField('connectUser', (t) =>
+  t.boolean({
+    errors: { types: [UsernameTaken] }, // becomes a GraphQL union member the client can switch on
+    args: { username: t.arg.string({ required: true }) },
+    resolve: (_, args) =>
+      resolveResult(
+        commandBus
+          .dispatch<ConnectUserError>(new ConnectUserCommand(args.username))
+          .map(() => true)
+      ),
+  }),
+)
+```
+
+What changes compared with the exception version:
+
+- **The signature lists every failure.** `ResultAsync<void, UsernameTaken | InfraError>` tells callers what can go wrong, and the compiler checks it.
+- **Prisma errors are classified once,** in `fromPrisma`. The handler never inspects `P2002` itself.
+- **The bus never unwraps.** `resolveResult` is the only place a `Result` becomes a throw.
+- **InfraError** (DB down, Valkey timeout) isn't listed in `errors.types`, so it's masked for the client and logged by the Envelop error handlers.
+
+### Example: shared policy (discount eligibility)
+
+When a rule is needed by more than one handler, put it in a pure function under the feature's `policies/` folder. Because it's a plain function, it can be tested without a database.
+
+```typescript
+// cqrs/<feature>/policies/discountEligibility.ts
+export type EligibilityInput = { accountAgeDays: number; ordersCount: number; hasActiveDiscount: boolean }
+
+export function isEligibleForDiscount(input: EligibilityInput): boolean {
+  return !input.hasActiveDiscount && input.accountAgeDays >= 30 && input.ordersCount >= 3
+}
+```
+
+- **Controls a write** (applying the discount at checkout): the command handler loads the input from Postgres, calls the policy and fails with a domain error (e.g. `err(new NotEligibleForDiscount())`) if it returns `false`.
+- **Only displayed** ("you're eligible"): a query handler calls the same policy with data from the read model.
+
+### Things to watch for
+
+- **Check rules against the write DB, not the read cache.** Valkey is updated asynchronously and can lag behind, so two requests could both see "alice" as free.
+- **Check-then-insert has a race.** The `UNIQUE` constraint is what guarantees uniqueness. The exception example catches `P2002` itself. The neverthrow example skips the pre-check and lets `fromPrisma` classify the violation as `UniqueViolation`, which `mapErr` promotes to `UsernameTaken`.
+- **Don't reuse the inherited helpers** (`src/utils/neverthrow.ts`, `BaseBusinessTemplate`, `BusinessError` in `graphql/schema/_errors`). They break the [import rule](#import-rule) and the neverthrow rules. See the [anti-patterns list](../error-handling-with-neverthrow.md#8-anti-patterns-seen-in-this-repo).
+- **Command return values:** commands return `ResultAsync<void, SpecificErrorUnion>`. The client reads results through queries or subscriptions.
+
 ## Links
 
 - Lifecycle: <https://share.google/aimode/7P0mP44v9PcL0ACad>

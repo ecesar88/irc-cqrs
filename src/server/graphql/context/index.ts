@@ -39,17 +39,11 @@ export const context: Parameters<typeof createYoga>['0']['context'] = async (
   initialContext: YogaInitialContext
 ) => {
   // let user: User | null | undefined = null
-  let user: User & { isEmployee: boolean } = {
-    id: '123-9jkasdpij',
-    name: 'Erick',
-    createdAt: new Date(),
-    email: 'e.cesar88@gmail.com',
-    password: '123456',
-    phone: '61984670655',
-    role: 'DEVELOPER',
-    updatedAt: new Date(),
-    username: 'erick',
-    isEmployee: true
+  // Placeholder until IRC auth exists: the CQRS user resolvers don't read ctx.user yet
+  let user: User = {
+    id: '00000000-0000-0000-0000-000000000000',
+    username: 'dev',
+    createdAt: new Date()
   }
 
   // user = await performAuthentication(initialContext.request)

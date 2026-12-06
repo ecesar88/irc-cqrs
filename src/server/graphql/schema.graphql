@@ -147,6 +147,10 @@ input MenuEntryVariantInput {
 
 """Mutation types"""
 type Mutation {
+  """
+  Registers a nick. Returns true once the user is stored; read the user with getUser.
+  """
+  connectUser(username: String!): MutationConnectUserResult
   createCustomer(input: CustomerCreateInput!): MutationCreateCustomerResult
   createMenuEntry(data: MenuEntryInput!): MenuEntry
   createOrUpdateMenuEntryLabel(data: MenuEntryLabelInput!, id: Int): MutationCreateOrUpdateMenuEntryLabelResult
@@ -156,6 +160,12 @@ type Mutation {
   deleteMenuEntryLabel(id: Int!): MutationDeleteMenuEntryLabelResult
   updateCustomer(id: Int!, input: CustomerCreateInput!): MutationUpdateCustomerResult
   updateMenuEntry(data: MenuEntryInput!, id: Int!): MutationUpdateMenuEntryResult
+}
+
+union MutationConnectUserResult = InputValidationError | MutationConnectUserSuccess | UsernameTaken
+
+type MutationConnectUserSuccess {
+  data: Boolean!
 }
 
 union MutationCreateCustomerResult = AuthError | BusinessError | InputValidationError | MutationCreateCustomerSuccess
@@ -310,6 +320,9 @@ type Query {
   getCustomerFilters: QueryGetCustomerFiltersResult
   getMenuEntryById(id: Int!): QueryGetMenuEntryByIdResult
   getOrderById(id: Int!): Order
+
+  """Looks a user up by nick, from the Valkey read model only."""
+  getUser(username: String!): QueryGetUserResult
   healthCheck: HealthCheck
   searchMenuEntryLabels(searchTerm: String!): [MenuEntryLabel!]
 }
@@ -338,6 +351,12 @@ type QueryGetMenuEntryByIdSuccess {
   data: MenuEntry!
 }
 
+union QueryGetUserResult = InputValidationError | QueryGetUserSuccess | UserNotFound
+
+type QueryGetUserSuccess {
+  data: User!
+}
+
 type RecordNotFoundError implements Error {
   message: String
 }
@@ -347,4 +366,23 @@ enum StringFilterOperator {
   endsWith
   eq
   startsWith
+}
+
+"""An IRC user, served from the read model"""
+type User {
+  connectedAt: DateTime
+  id: ID
+  username: String
+}
+
+type UserNotFound implements Error {
+  code: String
+  message: String
+  username: String
+}
+
+type UsernameTaken implements Error {
+  code: String
+  message: String
+  username: String
 }

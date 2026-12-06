@@ -6,6 +6,8 @@ import Express from 'express'
 import { execute, parse, specifiedRules, subscribe, validate } from 'graphql'
 import { createYoga, useLogger } from 'graphql-yoga'
 import 'reflect-metadata'
+// CQRS features: importing a feature registers its handlers on the buses and the projector
+import './server/cqrs/user'
 import { AppContext, context } from './server/graphql/context'
 import { schema } from './server/graphql/schema'
 import { gqlLogger } from './server/plugins/gqlLogger'
